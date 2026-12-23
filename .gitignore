@@ -1,0 +1,4 @@
+/docs/results/*
+!/docs/results/.gitkeep
+__pycache__/
+.DS_Store
