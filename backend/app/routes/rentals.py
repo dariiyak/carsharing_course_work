@@ -39,22 +39,8 @@ def start(rental: Rental):
 
 @router.post("/{rental_id}/finish")
 def finish(rental_id: int, data: Finish):
-    # Если платёж не записался, завершение поездки тоже откатится.
     with connect() as db:
-        db.execute("SELECT carsharing.finish_rental(%s, %s)",
-                   (rental_id, data.end_odometer_km))
-
-        # Неполную минуту считаем за полную.
         return db.execute("""
-            INSERT INTO carsharing.payments
-                (rental_id, amount_rub, paid_at, payment_method, transaction_ref)
-            SELECT r.rental_id,
-                   ceil(extract(epoch FROM r.ended_at - r.started_at) / 60) * t.rub_per_minute,
-                   clock_timestamp(), %s, %s
-            FROM carsharing.rentals r
-            JOIN carsharing.cars c USING (car_id)
-            JOIN carsharing.car_models m USING (model_id)
-            JOIN carsharing.tariffs t USING (tariff_id)
-            WHERE r.rental_id = %s
-            RETURNING *
-        """, (data.payment_method, data.transaction_ref, rental_id)).fetchone()
+            SELECT * FROM carsharing.finish_rental(%s, %s, %s, %s)
+        """, (rental_id, data.end_odometer_km, data.payment_method,
+              data.transaction_ref)).fetchone()

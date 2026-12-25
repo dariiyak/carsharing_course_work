@@ -38,6 +38,11 @@ BEGIN
                 USING ERRCODE = '23514', CONSTRAINT = 'rental_car_operational';
         END IF;
 
+        SELECT t.rub_per_minute INTO NEW.rub_per_minute
+        FROM carsharing.car_models m
+        JOIN carsharing.tariffs t USING (tariff_id)
+        WHERE m.model_id = vehicle.model_id;
+
         rental_date := (NEW.started_at AT TIME ZONE 'Europe/Moscow')::date;
 
         IF rental_date NOT BETWEEN issued_on AND expires_on THEN
@@ -54,7 +59,8 @@ BEGIN
            OR NEW.client_id IS DISTINCT FROM OLD.client_id
            OR NEW.car_id IS DISTINCT FROM OLD.car_id
            OR NEW.started_at IS DISTINCT FROM OLD.started_at
-           OR NEW.start_odometer_km IS DISTINCT FROM OLD.start_odometer_km THEN
+           OR NEW.start_odometer_km IS DISTINCT FROM OLD.start_odometer_km
+           OR NEW.rub_per_minute IS DISTINCT FROM OLD.rub_per_minute THEN
             RAISE EXCEPTION 'Историю аренды менять нельзя' USING ERRCODE = '23514';
         END IF;
     END IF;
@@ -103,10 +109,14 @@ END;
 $$;
 
 -- Завершение аренды
-CREATE FUNCTION carsharing.finish_rental(p_rental bigint, p_odometer integer)
-RETURNS void
+CREATE FUNCTION carsharing.finish_rental(
+    p_rental bigint, p_odometer integer, p_method text, p_transaction_ref text
+)
+RETURNS carsharing.payments
 LANGUAGE plpgsql
 AS $$
+DECLARE
+    payment carsharing.payments;
 BEGIN
     UPDATE carsharing.rentals
     SET ended_at = clock_timestamp(),
@@ -117,6 +127,21 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Активная аренда не найдена';
     END IF;
+
+    INSERT INTO carsharing.payments
+        (rental_id, amount_rub, paid_at, payment_method, transaction_ref)
+    SELECT r.rental_id,
+           ceil(extract(epoch FROM r.ended_at - r.started_at) / 60)
+               * coalesce(r.rub_per_minute, t.rub_per_minute),
+           clock_timestamp(), p_method, p_transaction_ref
+    FROM carsharing.rentals r
+    JOIN carsharing.cars c USING (car_id)
+    JOIN carsharing.car_models m USING (model_id)
+    JOIN carsharing.tariffs t USING (tariff_id)
+    WHERE r.rental_id = p_rental
+    RETURNING * INTO payment;
+
+    RETURN payment;
 END;
 $$;
 

@@ -40,9 +40,14 @@ INSERT INTO carsharing.rentals (
 ) VALUES
     (1, 1, 1, '2026-10-01 09:00+03', '2026-10-01 09:30+03', 12000, 12030),
     (2, 2, 2, '2026-10-02 10:00+03', '2026-10-02 10:45+03', 8000, 8025),
-    (3, 3, 3, '2026-10-03 12:00+03', '2026-10-03 12:20+03', 20000, 20015),
-    (4, 4, 4, '2026-10-14 18:00+03', NULL, 5000, NULL),
-    (5, 5, 6, '2026-10-14 19:00+03', NULL, 1800, NULL);
+    (3, 3, 3, '2026-10-03 12:00+03', '2026-10-03 12:20+03', 20000, 20015);
+
+INSERT INTO carsharing.rentals (
+    rental_id, client_id, car_id, started_at, ended_at, start_odometer_km,
+    end_odometer_km, rub_per_minute
+) VALUES
+    (4, 4, 4, '2026-10-14 18:00+03', NULL, 5000, NULL, 15.00),
+    (5, 5, 6, '2026-10-14 19:00+03', NULL, 1800, NULL, 15.00);
 
 INSERT INTO carsharing.payments (
     payment_id, rental_id, amount_rub, paid_at, payment_method, transaction_ref

@@ -72,11 +72,13 @@ CREATE TABLE carsharing.rentals (
     ended_at timestamptz,
     start_odometer_km integer NOT NULL,
     end_odometer_km integer,
+    rub_per_minute numeric(8, 2) CHECK (rub_per_minute > 0),
 
     CONSTRAINT fk_rentals_client FOREIGN KEY (client_id)
         REFERENCES carsharing.clients(client_id) ON DELETE RESTRICT,
     CONSTRAINT fk_rentals_car FOREIGN KEY (car_id)
         REFERENCES carsharing.cars(car_id) ON DELETE RESTRICT,
+    CONSTRAINT uq_rentals_client_id UNIQUE (rental_id, client_id),
     CONSTRAINT uq_rentals_client_start UNIQUE (client_id, started_at),
     CONSTRAINT ck_rentals_start_odometer CHECK (start_odometer_km >= 0),
     CONSTRAINT ck_rentals_end_time CHECK (ended_at IS NULL OR ended_at > started_at),
