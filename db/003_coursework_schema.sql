@@ -61,7 +61,8 @@ CREATE TABLE carsharing.support_tickets (
     ticket_status text NOT NULL DEFAULT 'new',
     resolved_at timestamptz,
     CONSTRAINT fk_ticket_client FOREIGN KEY (client_id) REFERENCES carsharing.clients(client_id) ON DELETE RESTRICT,
-    CONSTRAINT fk_ticket_rental FOREIGN KEY (rental_id) REFERENCES carsharing.rentals(rental_id) ON DELETE SET NULL,
+    CONSTRAINT fk_ticket_rental FOREIGN KEY (rental_id, client_id)
+        REFERENCES carsharing.rentals(rental_id, client_id) ON DELETE SET NULL (rental_id),
     CONSTRAINT ck_ticket_topic CHECK (topic IN ('payment','vehicle','rental','account','other')),
     CONSTRAINT ck_ticket_status CHECK (ticket_status IN ('new','in_progress','resolved','closed')),
     CONSTRAINT ck_ticket_message CHECK (btrim(message) <> ''),

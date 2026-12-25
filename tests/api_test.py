@@ -55,9 +55,15 @@ def check_rentals():
     payment = {"end_odometer_km": 12040, "payment_method": "card", "transaction_ref": "DEMO-0001"}
     assert api.post(path, json=payment).status_code == 409
     assert api.get("/cars?limit=1").json()[0]["odometer_km"] == 12030
-    payment["transaction_ref"] = "CHECK-1"
-    result = api.post(path, json=payment)
-    assert result.status_code == 200, result.text
+
+    def finish(reference):
+        barrier.wait(timeout=5)
+        return api.post(path, json={**payment, "transaction_ref": reference})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        finished = list(pool.map(finish, ["CHECK-1", "CHECK-2"]))
+    assert sorted(r.status_code for r in finished) == [200, 404], [r.text for r in finished]
+    result = next(r for r in finished if r.status_code == 200)
     assert Decimal(str(result.json()["amount_rub"])) == Decimal("8.50")
     assert api.get("/cars?limit=1").json()[0]["odometer_km"] == 12040
 

@@ -9,6 +9,9 @@ DECLARE
     test_client_id bigint;
     test_rental_id bigint;
     initial_mileage integer;
+    rate_at_start numeric;
+    payment carsharing.payments;
+    finished_twice boolean := false;
 BEGIN
     -- Выбираем машину и клиента без активной аренды.
     SELECT car_id, odometer_km
@@ -99,7 +102,7 @@ BEGIN
     test_rental_id := carsharing.start_rental(test_client_id, test_car_id);
 
     BEGIN
-        PERFORM carsharing.finish_rental(test_rental_id, initial_mileage - 1);
+        PERFORM carsharing.finish_rental(test_rental_id, initial_mileage - 1, 'card', 'TEST-FINISH');
         RAISE EXCEPTION 'Удалось завершить аренду с меньшим пробегом';
     EXCEPTION
         WHEN check_violation THEN NULL;
@@ -121,8 +124,42 @@ BEGIN
         WHEN unique_violation THEN NULL;
     END;
 
-    -- Завершаем поездку и проверяем пробег.
-    PERFORM carsharing.finish_rental(test_rental_id, initial_mileage + 10);
+    SELECT rub_per_minute INTO rate_at_start
+    FROM carsharing.rentals WHERE rental_id = test_rental_id;
+    UPDATE carsharing.tariffs t
+    SET rub_per_minute = t.rub_per_minute * 2
+    FROM carsharing.cars c
+    JOIN carsharing.car_models m USING (model_id)
+    WHERE c.car_id = test_car_id AND t.tariff_id = m.tariff_id;
+
+    -- Завершаем поездку по первоначальному тарифу.
+    SELECT * INTO payment FROM carsharing.finish_rental(
+        test_rental_id, initial_mileage + 10, 'card', 'TEST-FINISH');
+    IF payment.amount_rub IS DISTINCT FROM (
+        SELECT ceil(extract(epoch FROM ended_at - started_at) / 60) * rate_at_start
+        FROM carsharing.rentals WHERE rental_id = test_rental_id
+    ) THEN
+        RAISE EXCEPTION 'Стоимость аренды изменилась вместе с тарифом';
+    END IF;
+    BEGIN
+        PERFORM carsharing.finish_rental(test_rental_id, initial_mileage + 10, 'card', 'TEST-FINISH-2');
+        finished_twice := true;
+    EXCEPTION WHEN raise_exception THEN NULL;
+    END;
+    IF finished_twice THEN
+        RAISE EXCEPTION 'Повторное завершение удалось';
+    END IF;
+    IF (SELECT count(*) FROM carsharing.payments WHERE rental_id = test_rental_id) <> 1 THEN
+        RAISE EXCEPTION 'Ожидался один итоговый платёж';
+    END IF;
+
+    BEGIN
+        INSERT INTO carsharing.support_tickets (client_id, rental_id, topic, message)
+        SELECT client_id, test_rental_id, 'rental', 'test' FROM carsharing.clients
+        WHERE client_id <> test_client_id LIMIT 1;
+        RAISE EXCEPTION 'Получилось связать чужую поездку';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    END;
 
     IF (SELECT odometer_km FROM carsharing.cars WHERE car_id = test_car_id)
        <> initial_mileage + 10 THEN
