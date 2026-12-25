@@ -28,8 +28,10 @@ def check_clients():
     path = "/clients/" + str(result.json()["client_id"])
     assert api.get(path).json()["phone"] == client["phone"]
     assert api.get("/clients", params={"phone": client["phone"]}).json() == [result.json()]
-    assert api.get("/clients", params={"last_name": "Тестова"}).json() == [result.json()]
-    assert api.get("/clients", params={"phone": client["phone"], "last_name": "Другой"}).json() == []
+    assert len(api.get("/clients", params={"limit": 2}).json()) == 2
+    by_name = api.get("/clients", params={"sort": "name", "limit": 2}).json()
+    assert len(by_name) == 2
+    assert by_name[0]["last_name"] <= by_name[1]["last_name"]
     assert api.get("/clients", params={"phone": client["phone"], "offset": 1}).json() == []
     assert api.get("/clients", params={"phone": "+70000000000"}).json() == []
     assert api.get("/clients", params={"phone": "900123"}).status_code == 422
@@ -54,7 +56,7 @@ def check_rentals():
     # Машина занята, поэтому новый клиент не должен сохраниться.
     response = api.post("/clients/with-rental?car_id=1", json=client)
     assert response.status_code == 409, response.text
-    assert api.get("/clients", params={"last_name": "Тестова"}).json() == []
+    assert api.get("/clients", params={"phone": client["phone"]}).json() == []
 
     # Номер платежа уже существует. Пробег и аренда должны остаться прежними.
     path = f"/rentals/{rental_id}/finish"

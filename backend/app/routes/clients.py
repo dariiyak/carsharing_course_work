@@ -31,17 +31,16 @@ def add_client(db, client):
 
 
 @router.get("")
-def clients(last_name: str = "", sort: Literal["name", "id"] = "id",
-            limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
-            phone: str | None = Query(None, pattern=r"^\+7[0-9]{10}$")):
+def clients(phone: str | None = Query(None, pattern=r"^\+7[0-9]{10}$"),
+            sort: Literal["name", "id"] = "id",
+            limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
     with connect() as db:
         return db.execute("""
             SELECT * FROM carsharing.clients
-            WHERE last_name ILIKE %s
-              AND (%s::text IS NULL OR phone = %s)
+            WHERE %s::text IS NULL OR phone = %s
             ORDER BY CASE WHEN %s = 'name' THEN last_name END, client_id
             LIMIT %s OFFSET %s
-        """, (f"%{last_name}%", phone, phone, sort, limit, offset)).fetchall()
+        """, (phone, phone, sort, limit, offset)).fetchall()
 
 
 @router.post("", status_code=201)
