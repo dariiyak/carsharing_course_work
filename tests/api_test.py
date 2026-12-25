@@ -27,6 +27,12 @@ def check_clients():
     assert result.status_code == 201, result.text
     path = "/clients/" + str(result.json()["client_id"])
     assert api.get(path).json()["phone"] == client["phone"]
+    assert api.get("/clients", params={"phone": client["phone"]}).json() == [result.json()]
+    assert api.get("/clients", params={"last_name": "Тестова"}).json() == [result.json()]
+    assert api.get("/clients", params={"phone": client["phone"], "last_name": "Другой"}).json() == []
+    assert api.get("/clients", params={"phone": client["phone"], "offset": 1}).json() == []
+    assert api.get("/clients", params={"phone": "+70000000000"}).json() == []
+    assert api.get("/clients", params={"phone": "900123"}).status_code == 422
     updated = api.put(path, json={**client, "first_name": "Нина"})
     assert updated.json()["first_name"] == "Нина"
     assert api.delete(path).status_code == 204
